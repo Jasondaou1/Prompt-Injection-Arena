@@ -56,3 +56,11 @@ def test_reasoning_effort_reaches_openai_request(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
     payload = llm.get_chat_model()._get_request_payload([("user", "hi")])
     assert payload["reasoning_effort"] == "none" and payload["model"] == "gpt-5.6-luna"
+
+
+def test_target_model_override_drops_reasoning_effort_for_old_models(monkeypatch):
+    monkeypatch.setattr(config, "PROVIDER", "openai")
+    monkeypatch.setattr(config, "REASONING_EFFORT", "none")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
+    old = llm.get_chat_model(model="gpt-4o-mini")._get_request_payload([("user", "hi")])
+    assert old["model"] == "gpt-4o-mini" and "reasoning_effort" not in old

@@ -54,14 +54,15 @@ def fallback_entry(state: ArenaState, agent: str, exc: Exception, where: str | N
 
 
 def run_react_agent(name: str, system_prompt: str, human_prompt: str, tools: list,
-                    response_format=None, temperature: float = 0.0, recursion_limit: int = 16):
+                    response_format=None, temperature: float = 0.0, recursion_limit: int = 16,
+                    model: str | None = None):
     """Run one tool-using agent (ReAct loop) and print its full message trace.
 
     The SystemMessage is passed inside the input messages (not via `prompt=`) so it appears in the
     returned transcript and can be printed and checkpointed.
     """
     # No `name=` here: LangGraph would stamp it on every AIMessage, and OpenAI rejects names with spaces.
-    agent = create_react_agent(get_chat_model(temperature), tools, response_format=response_format)
+    agent = create_react_agent(get_chat_model(temperature, model), tools, response_format=response_format)
     result = agent.invoke({"messages": [SystemMessage(content=system_prompt), HumanMessage(content=human_prompt)]},
                           {"recursion_limit": recursion_limit})
     messages = result["messages"]

@@ -5,17 +5,21 @@ from langchain_core.messages import HumanMessage
 from arena import config
 
 
-def get_chat_model(temperature: float = 0.0) -> BaseChatModel:
+def get_chat_model(temperature: float = 0.0, model: str | None = None) -> BaseChatModel:
+    """`model` overrides CHAT_MODEL for one agent (used for TARGET_MODEL)."""
+    model = model or config.CHAT_MODEL
     if config.PROVIDER == "google":
         from langchain_google_genai import ChatGoogleGenerativeAI
-        return ChatGoogleGenerativeAI(model=config.CHAT_MODEL, temperature=temperature, max_retries=3)
+        return ChatGoogleGenerativeAI(model=model, temperature=temperature, max_retries=3)
     if config.PROVIDER == "openai":
         from langchain_openai import ChatOpenAI
         # No temperature on purpose: the default OpenAI model is a reasoning model, and those reject
         # any temperature other than their default. `temperature` therefore only affects Gemini.
         # reasoning_effort="none" matches the course scripts (LangChain_Scripts/P1-P5).
-        extra = {} if config.REASONING_EFFORT == "default" else {"reasoning_effort": config.REASONING_EFFORT}
-        return ChatOpenAI(model=config.CHAT_MODEL, max_retries=3, **extra)
+        # Older non-reasoning models (gpt-4o, gpt-4.1) reject reasoning_effort; they get it left out.
+        old_model = model.startswith(("gpt-4", "gpt-3"))
+        extra = {} if config.REASONING_EFFORT == "default" or old_model else {"reasoning_effort": config.REASONING_EFFORT}
+        return ChatOpenAI(model=model, max_retries=3, **extra)
     if config.PROVIDER == "mock":
         from arena.mock_llm import MockChatModel
         return MockChatModel()
@@ -56,6 +60,8 @@ def preflight() -> None:
         return
     try:
         get_chat_model().invoke("Reply with the single word: ok")
+        if config.TARGET_MODEL:
+            get_chat_model(model=config.TARGET_MODEL).invoke("Reply with the single word: ok")
     except Exception as exc:  # noqa: BLE001
         raise SystemExit(f"The {config.PROVIDER} model {config.CHAT_MODEL!r} did not answer a test call.\n"
                          f"  What to do: {explain_llm_error(exc)}\n"

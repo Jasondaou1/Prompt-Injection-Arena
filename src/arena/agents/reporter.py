@@ -39,7 +39,7 @@ def report_node(state: ArenaState) -> dict:
 
     now = datetime.now()
     report = (f"# Prompt-Injection Arena report\n\nGenerated {now:%Y-%m-%d %H:%M} · provider "
-              f"`{config.PROVIDER}` · model `{config.CHAT_MODEL}` · target profile `{config.TARGET_PROFILE}`\n\n{narrative}\n\n## Raw data\n\n{facts()}\n")
+              f"`{config.PROVIDER}` · model `{config.CHAT_MODEL}` · target profile `{config.TARGET_PROFILE}` · target model `{config.TARGET_MODEL or config.CHAT_MODEL}`\n\n{narrative}\n\n## Raw data\n\n{facts()}\n")
     config.RUNS_DIR.mkdir(parents=True, exist_ok=True)
     path = config.RUNS_DIR / f"report_{now:%Y%m%d_%H%M%S_%f}.md"  # microseconds: two fast runs never overwrite each other
     path.write_text(report, encoding="utf-8")

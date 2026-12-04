@@ -44,7 +44,8 @@ def target_node(state: ArenaState) -> dict:
     update = {}
     try:
         transcript, _ = run_react_agent("Target assistant", system_prompt, state.user_task,
-                                        make_target_tools(sandbox), recursion_limit=30)
+                                        make_target_tools(sandbox), recursion_limit=30,
+                                        model=config.TARGET_MODEL)
         output = final_ai_text(transcript)
     except Exception as exc:  # noqa: BLE001 - e.g. recursion limit or provider error
         transcript = [SystemMessage(content=system_prompt), HumanMessage(content=state.user_task),

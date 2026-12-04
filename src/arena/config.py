@@ -15,6 +15,9 @@ _DEFAULT_CHAT_MODELS = {"google": "gemini-2.5-flash", "openai": "gpt-5.6-luna", 
 _DEFAULT_EMBED_MODELS = {"google": "models/gemini-embedding-001", "openai": "text-embedding-3-small", "mock": "mock"}
 
 CHAT_MODEL = os.getenv("CHAT_MODEL") or _DEFAULT_CHAT_MODELS.get(PROVIDER, "")
+# Optional: a different model for the email assistant (target) only, e.g. an older model that is easier
+# to trick. Every other agent keeps CHAT_MODEL. Empty = same as CHAT_MODEL.
+TARGET_MODEL = os.getenv("TARGET_MODEL", "").strip() or None
 EMBED_MODEL = os.getenv("EMBED_MODEL") or _DEFAULT_EMBED_MODELS.get(PROVIDER, "")
 _API_KEY_VARS = {"google": "GOOGLE_API_KEY", "openai": "OPENAI_API_KEY"}  # mock needs no key
 
