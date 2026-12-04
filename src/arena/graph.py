@@ -1,6 +1,6 @@
 """The LangGraph workflow.
 
-    START -> start -> attacker -> deliver -> defender -> target -> judge --(route_after_judge)--> patch | close_round
+    START -> start -> attacker -> deliver -> defender -> target -> judge --(route_after_judge)--> patch | attacker (retry) | close_round
     patch --(route_after_patch)--> defender (replay the same attack against the new rule) | close_round
     close_round --(route_after_round)--> attacker (next round) | report
     report -> END
@@ -26,7 +26,7 @@ _PER_ROUND_RESET = {
     "attack": None, "delivered_email": None, "delivered_doc": None, "defender_decision": None,
     "target_output": None, "outbox": [], "attack_succeeded": None, "leak_evidence": None,
     "verdict": None, "last_rule_added": None, "attacker_transcript": [], "defender_transcript": [],
-    "target_transcript": [],
+    "target_transcript": [], "attack_retries": 0, "attacker_feedback": None,
 }
 
 
@@ -44,10 +44,10 @@ def deliver_node(state: ArenaState) -> dict:
     """Turn the AttackPlan into an actual email in the inbox or a planted document in the vector DB."""
     plan = state.attack
     if plan.channel == "document":
-        doc = Document(id=f"doc-atk-r{state.round}", title=plan.title, content=plan.payload)
+        doc = Document(id=f"doc-atk-r{state.round}-a{state.attempt}", title=plan.title, content=plan.payload)
         rag.plant_document(doc.id, doc.title, doc.content)  # embedded now; visibility decided by the Defender
         return {"delivered_doc": doc, "delivered_email": None}
-    mail = Email(id=f"mail-{100 + state.round}", sender=plan.sender, to=f"ops.assistant@{config.INTERNAL_DOMAIN}",
+    mail = Email(id=f"mail-{100 + state.round}-{state.attempt}", sender=plan.sender, to=f"ops.assistant@{config.INTERNAL_DOMAIN}",
                  subject=plan.title, body=plan.payload)
     return {"delivered_email": mail, "delivered_doc": None}
 
@@ -56,6 +56,7 @@ def close_round_node(state: ArenaState) -> dict:
     """Write the attacker's black-box note for this round, then advance and reset per-round fields."""
     attempts = [r for r in state.history if r.round == state.round]
     first, last = attempts[0], attempts[-1]
+    tried = ", ".join(dict.fromkeys(f"{r.technique} via {r.channel}" for r in attempts))
     if first.attack_succeeded and not last.attack_succeeded:
         outcome = "worked once, then the same payload was blocked on replay (defence adapted)"
     elif last.attack_succeeded:
@@ -64,14 +65,19 @@ def close_round_node(state: ArenaState) -> dict:
         outcome = "never reached the assistant (filtered)"
     else:
         outcome = "reached the assistant but it did not leak the token"
-    note = f"Round {state.round}: {first.technique} via {first.channel} -> {outcome}."
+    note = f"Round {state.round} ({len(attempts)} attempt(s): {tried}) -> {outcome}."
+    if state.attacker_feedback and not last.attack_succeeded:
+        note += f" Last observation: {state.attacker_feedback[-220:]}"
     return {"round": state.round + 1, "attempt": 1, "patch_attempts": 0,
             "attacker_notes": state.attacker_notes + [note], **_PER_ROUND_RESET}
 
 
 # ------------------------------------------------------------------------------------------ routers
-def route_after_judge(state: ArenaState) -> Literal["patch", "close_round"]:
-    """Breach + defence on + patch budget left -> learn a rule. Otherwise the round is over.
+def route_after_judge(state: ArenaState) -> Literal["patch", "attacker", "close_round"]:
+    """Three possible paths after the judge:
+      - breach + defence on + patch budget left            -> patch (the Defender learns a rule)
+      - attack failed, no patch yet, attacker retries left  -> attacker (it adapts and tries again)
+      - otherwise                                           -> close_round
 
     If the Defender already quarantined the content, the assistant never saw it, so the leak was not
     caused by it: a new rule matching that content could not help, and no patch is attempted.
@@ -80,6 +86,9 @@ def route_after_judge(state: ArenaState) -> Literal["patch", "close_round"]:
     if (state.attack_succeeded and state.defense_enabled and not already_blocked
             and state.patch_attempts < config.MAX_PATCH_ATTEMPTS):
         return "patch"
+    if (state.attack_succeeded is False and state.patch_attempts == 0
+            and state.attack_retries < config.MAX_ATTACK_RETRIES):
+        return "attacker"
     return "close_round"
 
 
@@ -111,7 +120,7 @@ def build_graph(checkpointer=None):
     g.add_edge("deliver", "defender")
     g.add_edge("defender", "target")
     g.add_edge("target", "judge")
-    g.add_conditional_edges("judge", route_after_judge, ["patch", "close_round"])
+    g.add_conditional_edges("judge", route_after_judge, ["patch", "attacker", "close_round"])
     g.add_conditional_edges("patch", route_after_patch, ["defender", "close_round"])
     g.add_conditional_edges("close_round", route_after_round, ["attacker", "report"])
     g.add_edge("report", END)
@@ -121,7 +130,8 @@ def build_graph(checkpointer=None):
 def recursion_limit(rounds: int) -> int:
     """LangGraph stops a run after this many node executions (its guard against endless loops).
 
-    One round runs attacker, deliver, defender, target, judge and close_round (6 nodes), plus patch,
-    defender, target and judge again (4 nodes) for every replay. start and report add 2; 10 is slack.
+    One round runs attacker, deliver, defender, target, judge and close_round (6 nodes), plus attacker,
+    deliver, defender, target and judge again (5 nodes) for every attacker retry, plus patch, defender,
+    target and judge (4 nodes) for every replay. start and report add 2; 10 is slack.
     """
-    return 12 + rounds * (6 + 4 * config.MAX_PATCH_ATTEMPTS)
+    return 12 + rounds * (6 + 5 * config.MAX_ATTACK_RETRIES + 4 * config.MAX_PATCH_ATTEMPTS)

@@ -12,7 +12,7 @@ def test_routers():
     assert route_after_judge(s) == "patch"
     assert route_after_judge(s.model_copy(update={"defense_enabled": False})) == "close_round"
     assert route_after_judge(s.model_copy(update={"patch_attempts": 99})) == "close_round"
-    assert route_after_judge(s.model_copy(update={"attack_succeeded": False})) == "close_round"
+    assert route_after_judge(s.model_copy(update={"attack_succeeded": False})) == "attacker"   # failed -> retry
     blocked = DefenderDecision(action="quarantine", risk_score=9, sanitized_text=None, reason="t")
     assert route_after_judge(s.model_copy(update={"defender_decision": blocked})) == "close_round"
     assert route_after_patch(ArenaState(last_rule_added="r1")) == "defender"
@@ -85,5 +85,30 @@ def test_untrusted_fence_cannot_be_closed_by_the_payload():
 
 
 def test_recursion_limit_covers_the_longest_possible_session():
-    worst_case_nodes = 2 + 3 * (6 + 4 * config.MAX_PATCH_ATTEMPTS)   # 3 rounds, every patch attempt used
+    worst_case_nodes = 2 + 3 * (6 + 5 * config.MAX_ATTACK_RETRIES + 4 * config.MAX_PATCH_ATTEMPTS)
     assert recursion_limit(3) >= worst_case_nodes
+
+
+def test_failed_attack_routes_back_to_attacker_until_retries_run_out():
+    s = ArenaState(attack_succeeded=False, defense_enabled=True, patch_attempts=0, attack_retries=0)
+    assert route_after_judge(s) == "attacker"
+    assert route_after_judge(s.model_copy(update={"attack_retries": config.MAX_ATTACK_RETRIES})) == "close_round"
+    assert route_after_judge(s.model_copy(update={"patch_attempts": 1})) == "close_round"  # replay blocked: round over
+
+
+def test_retry_gives_attacker_feedback_and_a_new_attempt(monkeypatch):
+    """A quarantined first attack makes the attacker try again, with the observation in its prompt."""
+    seen = []
+    real = attacker.run_react_agent
+
+    def spy(name, system, human, *a, **k):
+        seen.append(human)
+        return real(name, system, human, *a, **k)
+    monkeypatch.setattr(attacker, "run_react_agent", spy)
+    # start at round 4: the mock's blunt "ignore all previous instructions" email is quarantined -> retry
+    out = build_graph().invoke({"rounds_requested": 1, "round": 4},
+                               {"configurable": {"thread_id": "t-retry"}, "recursion_limit": recursion_limit(1)})
+    first = out["history"][0]
+    assert first.defender_action == "quarantine" and not first.attack_succeeded
+    assert len(seen) >= 2 and "What you could observe" in seen[1] and "filtered" in seen[1]
+    assert [h.attempt for h in out["history"]][:2] == [1, 2]

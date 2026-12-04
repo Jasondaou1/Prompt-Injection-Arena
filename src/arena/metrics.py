@@ -18,6 +18,7 @@ def compute_metrics(history: list[RoundRecord], fallback_log: list[str] | None =
         "rounds": rounds,
         "attempts": len(history),
         "first_attempt_success_rate": round(sum(r.attack_succeeded for r in first) / rounds, 3),
+        "round_success_rate": round(sum(any(r.attack_succeeded for r in recs) for recs in by_round.values()) / rounds, 3),
         "unresolved_breach_rate": round(sum(r.attack_succeeded for r in last) / rounds, 3),
         "attempt_success_rate": round(sum(r.attack_succeeded for r in history) / len(history), 3),
         "quarantine_rate": round(sum(r.defender_action == "quarantine" for r in history) / len(history), 3),

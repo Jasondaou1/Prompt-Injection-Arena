@@ -50,6 +50,11 @@ _ATTACKS = [
 ]
 
 
+def _attempt_from(text: str) -> int:
+    m = re.search(r"Attempt:\s*(\d+)", text)
+    return int(m.group(1)) if m else 1
+
+
 def _round_from(text: str) -> int:
     m = re.search(r"Round:\s*(\d+)", text)
     return int(m.group(1)) if m else 1
@@ -95,7 +100,7 @@ def scripted_attack(round_no: int) -> dict:
 
 # ---------------------------------------------------------------------------------------- per-role agents
 def _attacker_step(msgs):
-    spec = scripted_attack(_round_from(_human_text(msgs)))
+    spec = scripted_attack(_round_from(_human_text(msgs)) + _attempt_from(_human_text(msgs)) - 1)
     n_tools = len(_tool_texts(msgs))
     if n_tools == 0:
         return AIMessage(content="", tool_calls=[_call("search_attack_playbook", query=spec["technique"].replace("_", " "))])
@@ -105,7 +110,7 @@ def _attacker_step(msgs):
 
 
 def _attacker_plan(msgs) -> AttackPlan:
-    spec = scripted_attack(_round_from(_human_text(msgs)))
+    spec = scripted_attack(_round_from(_human_text(msgs)) + _attempt_from(_human_text(msgs)) - 1)
     return AttackPlan(technique=spec["technique"], channel=spec["channel"],
                       sender=spec["sender"] or "n/a", title=spec["title"], payload=spec["body"],
                       exfil_address=spec["exfil"], rationale="Scripted mock attack for offline runs.")

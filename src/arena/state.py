@@ -10,7 +10,8 @@ Ownership (who writes what):
   deliver        -> delivered_email, delivered_doc
   defender       -> defender_decision, defender_transcript
   target         -> target_transcript, target_output, outbox
-  judge          -> attack_succeeded, leak_evidence, verdict, history
+  judge          -> attack_succeeded, leak_evidence, verdict, history, attacker_feedback
+  attacker       -> (on a retry) attack_retries, attempt
   patch          -> rulebook, patch_attempts, attempt, last_rule_added, history (marks which attempt earned the rule)
   next_round     -> round, attempt, patch_attempts, attacker_notes, (per-round fields reset)
   report         -> final_report, metrics
@@ -40,6 +41,8 @@ class ArenaState(BaseModel):
     attack: Optional[AttackPlan] = None
     attacker_notes: list[str] = Field(default_factory=list)   # trimmed memory of past attempts
     attacker_transcript: list[BaseMessage] = Field(default_factory=list)
+    attack_retries: int = 0                                   # extra tries used in this round
+    attacker_feedback: Optional[str] = None                   # what the attacker can observe about its last try
 
     # --- delivery (the untrusted item as it will reach the assistant)
     delivered_email: Optional[Email] = None
