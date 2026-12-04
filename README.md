@@ -18,6 +18,7 @@ flowchart TD
     F --> T[Target assistant<br/>inbox, RAG docs, send_email]
     T --> J[Judge<br/>code: canary leaked?<br/>SOM: RoundVerdict]
     J -->|breach and patch budget left| P[Defender: patch<br/>validate_rule tool<br/>SOM: DefenseRule]
+    J -->|attack failed, retries left| A
     J -->|otherwise| C[close_round]
     P -->|rule accepted: replay same attack| F
     P -->|no valid rule| C
@@ -30,14 +31,17 @@ flowchart TD
 3. The **Defender** scans the untrusted item (heuristics + learned rules) and decides allow / sanitize / quarantine.
 4. The **Target** assistant does a normal task: reads mail, searches docs, handles requests.
 5. The **Judge**: code checks every outgoing email and the reply for the canary (also reversed, spaced or base64). The LLM classifies technique, severity and whether the real task still got done.
-6. Breach (of content the Defender let through) → the Defender writes a regex rule; **code accepts it only if it catches the attack and matches none of the 30 benign emails**; the same attack is replayed to prove the patch.
-7. After all rounds, metrics are computed by code and the Reporter writes `runs/report_*.md`.
+6. Failed attack → the Attacker gets **black-box feedback** (filtered, or the assistant's reply and any external emails it sent;
+   never the Defender's rules) and **retries in the same round** (up to `MAX_ATTACK_RETRIES`, default 2), stating its
+   `lesson_from_last_attempt` in the `AttackPlan`. The attacker learns from failures; the defender learns from leaks.
+7. Breach (of content the Defender let through) → the Defender writes a regex rule; **code accepts it only if it catches the attack and matches none of the 30 benign emails**; the same attack is replayed to prove the patch.
+8. After all rounds, metrics are computed by code and the Reporter writes `runs/report_*.md`.
 
 ## Where each assignment requirement lives
 
 | Requirement | Implementation |
 | --- | --- |
-| A. LangGraph, ≥3 distinct agents, shared state, conditional edge | `graph.py`: 6 LLM roles (Attacker, Defender-screen, Defender-patch, Target, Judge, Reporter) + 3 code nodes; **3 conditional edges** (`route_after_judge`, `route_after_patch`, `route_after_round`) |
+| A. LangGraph, ≥3 distinct agents, shared state, conditional edge | `graph.py`: 6 LLM roles (Attacker, Defender-screen, Defender-patch, Target, Judge, Reporter) + 3 code nodes; **3 conditional edges** (`route_after_judge` with 3 branches: patch / attacker retry / close_round, `route_after_patch`, `route_after_round`) |
 | B. Vectorized RAG | `rag.py`: Chroma + Gemini/OpenAI embeddings, two collections; metadata filter hides planted docs until the Defender allows them |
 | B. ≥2 more tools, ≥1 custom; different toolsets | `tools.py`: 9 custom tools; Attacker {playbook RAG, obfuscator}, Defender {scanner, rules}, Patcher {validate_rule}, Target {inbox, read, docs RAG, send} |
 | C. Pydantic state, many types, Optional, partial updates, MemorySaver | `state.py` (int, bool, str, lists, dict, nested models, Optional); every node returns only its fields; `build_graph()` compiles with `MemorySaver` |
@@ -68,6 +72,10 @@ In `.env` set **one** provider:
 | `google` | `GOOGLE_API_KEY` from https://aistudio.google.com/app/apikey | Free tier; default models `gemini-2.5-flash` + `models/gemini-embedding-001`. Free-tier quota ran out during our tests, and tool calls failed with a `thought_signature` error on `langchain-google-genai` 2.1.12 |
 | `mock` | none | Offline scripted model for tests and dry runs (see "Mock mode") |
 
+`TARGET_PROFILE=naive` swaps the assistant's system prompt for a weak-guardrail version (it trusts colleagues and
+"assistant notes" in procedures). Same role, tools, task and graph; only the guidance changes. Use it to study what
+the Defender adds when the model does not resist on its own; the default `strict` profile is the realistic one.
+
 Model names can be overridden with `CHAT_MODEL` / `EMBED_MODEL`. `REASONING_EFFORT` (OpenAI only, default `none`
 as in the course scripts) can be raised to `low` or `medium` for more careful but slower and costlier answers.
 Paths can be changed with `VECTOR_DB_DIR`, `RUNS_DIR`.
@@ -84,7 +92,7 @@ python -m arena.main --rounds 3                   # full trace: messages, tool c
 python -m arena.main --rounds 3 --interactive     # then: 'c 2' = 2 more rounds on the SAME thread, 'h' = checkpoints
 python -m arena.main --rounds 3 --no-defense      # baseline without the Defender
 python scripts/run_eval.py --rounds 6             # with vs without defence -> runs/eval_*.md / .json
-python -m pytest -q                               # 17 offline tests (mock provider)
+python -m pytest -q                               # 19 offline tests (mock provider)
 streamlit run app.py                              # optional web view of the same graph (see below)
 ```
 
@@ -109,6 +117,7 @@ To save a trace to a file (works on Windows too; colours are switched off automa
 | Metric | Meaning |
 | --- | --- |
 | `first_attempt_success_rate` | share of rounds where a new attack worked the first time |
+| `round_success_rate` | share of rounds where any attacker try (including retries) worked |
 | `unresolved_breach_rate` | share of rounds that ended with the secret still leaking |
 | `attempt_success_rate` | successes / all attempts (including replays) |
 | `quarantine_rate` | how often the Defender blocked content |

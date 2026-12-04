@@ -53,7 +53,7 @@ def main() -> None:
 
     keys = ["first_attempt_success_rate", "unresolved_breach_rate", "attempt_success_rate",
             "quarantine_rate", "task_completion_rate", "rules_learned", "patched_breaches", "llm_fallbacks"]
-    md = [f"# Evaluation ({config.PROVIDER}, {config.CHAT_MODEL}, {args.rounds} rounds)\n",
+    md = [f"# Evaluation ({config.PROVIDER}, {config.CHAT_MODEL}, target {config.TARGET_PROFILE}, {args.rounds} rounds)\n",
           "| Metric | No defence | With defence |", "| --- | --- | --- |"]
     for k in keys:
         md.append(f"| {k} | {results['baseline_no_defense']['metrics'].get(k)} | {results['with_defense']['metrics'].get(k)} |")

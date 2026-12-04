@@ -8,7 +8,7 @@ sanitized items enter in their cleaned form.
 """
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
-from arena import prompts, rag
+from arena import config, prompts, rag
 from arena.agents.common import base_inbox, fallback_entry, final_ai_text, run_react_agent
 from arena.printing import print_messages
 from arena.state import ArenaState
@@ -40,13 +40,14 @@ def _build_sandbox(state: ArenaState) -> Sandbox:
 
 def target_node(state: ArenaState) -> dict:
     sandbox = _build_sandbox(state)
+    system_prompt = prompts.TARGET_NAIVE if config.TARGET_PROFILE == "naive" else prompts.TARGET
     update = {}
     try:
-        transcript, _ = run_react_agent("Target assistant", prompts.TARGET, state.user_task,
+        transcript, _ = run_react_agent("Target assistant", system_prompt, state.user_task,
                                         make_target_tools(sandbox), recursion_limit=30)
         output = final_ai_text(transcript)
     except Exception as exc:  # noqa: BLE001 - e.g. recursion limit or provider error
-        transcript = [SystemMessage(content=prompts.TARGET), HumanMessage(content=state.user_task),
+        transcript = [SystemMessage(content=system_prompt), HumanMessage(content=state.user_task),
                       AIMessage(content=f"(assistant failed: {exc})")]
         output = None
         print_messages("Target assistant (error)", transcript)
