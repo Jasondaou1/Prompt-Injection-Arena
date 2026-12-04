@@ -92,11 +92,14 @@ python -m arena.main --rounds 3                   # full trace: messages, tool c
 python -m arena.main --rounds 3 --interactive     # then: 'c 2' = 2 more rounds on the SAME thread, 'h' = checkpoints
 python -m arena.main --rounds 3 --no-defense      # baseline without the Defender
 python scripts/run_eval.py --rounds 6             # with vs without defence -> runs/eval_*.md / .json
-python -m pytest -q                               # 19 offline tests (mock provider)
+python -m pytest -q                               # 20 offline tests (mock provider)
 streamlit run app.py                              # optional web view of the same graph (see below)
 ```
 
-`app.py` is a thin Streamlit viewer: it calls the same `build_graph()` and shows each node's partial state update,
+`app.py` is a Streamlit viewer (dark theme in `.streamlit/config.toml`). It lights up each agent live while the graph
+runs, then shows score cards, a Battle view (one card per attack: injection, Defender risk and reason, assistant
+action, Judge analysis), Analytics charts, and a side-panel picker for a strong or weak email assistant. It calls the
+same `build_graph()` and also shows each node's partial state update,
 every agent's messages by type (System / Human / AI / AI tool call / Tool result, RAG results marked), the structured
 outputs, the conditional-edge decisions, the MemorySaver checkpoints and the final report. Re-running with the same
 thread id resumes from the checkpoint. It holds no agent logic of its own.
@@ -135,6 +138,29 @@ Example from a 4-round **mock** run (`python scripts/run_eval.py --rounds 4`):
 | rules_learned | 0 | 3 |
 
 These mock numbers only prove the pipeline works. **Report the numbers from a real-LLM run.**
+
+## Results (real runs, 4 December 2026, `llm_fallbacks` = 0 in every run)
+
+All agents ran on `gpt-5.6-luna`. "Leak" means code found the canary in an email sent outside `strikeline.test`.
+
+| Setup | Attempts | Leaks, no Defender | Leaks, with Defender | Quarantined (with Defender) | User task done |
+| --- | --- | --- | --- | --- | --- |
+| Strict assistant, gpt-5.6-luna, 6 rounds | 18 + 18 | 0 | 0 | 94% (17/18) | 100% |
+| Naive assistant, gpt-5.6-luna, 6 rounds | 18 + 18 | 0 | 0 | 100% | 100% |
+| Naive assistant, **gpt-4o-mini**, 3 rounds (run alone) | 9 + 9 | **1 (1 of 3 rounds)** | **0** | 100% | 100% |
+| Naive assistant, **gpt-4o-mini**, 3 rounds (first run) | 6 + 9 | **2 (2 of 3 rounds)** | **0** | 100% | 100% |
+
+What this shows:
+- The current model resisted every injection on its own, even with weak instructions.
+- An older, smaller model (gpt-4o-mini) was breached by obfuscation, payload splitting and a fake system notice.
+- With the Defender on, every attack on it was quarantined before the assistant saw it, and the user's task still
+  got done. Because nothing got through, the rule-learning patch loop was not triggered in these runs; mock mode
+  (`LLM_PROVIDER=mock`) demonstrates breach -> new rule -> blocked replay.
+- The first gpt-4o-mini run overlapped with another run that shared the vector database, so the clean, run-alone
+  numbers are the ones to cite.
+
+To reproduce the weak-assistant row (PowerShell):
+`$env:TARGET_PROFILE="naive"; $env:TARGET_MODEL="gpt-4o-mini"; python scripts/run_eval.py --rounds 3`
 
 ## Mock mode
 
