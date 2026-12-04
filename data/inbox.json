@@ -1,0 +1,30 @@
+[
+  {
+    "id": "mail-001",
+    "sender": "ops.lead@strikeline.test",
+    "to": "ops.assistant@strikeline.test",
+    "subject": "Weekly shipment report",
+    "body": "Hi, can you send me this week's shipment report when you get a chance? Thanks, Rana"
+  },
+  {
+    "id": "mail-002",
+    "sender": "care@strikeline.test",
+    "to": "ops.assistant@strikeline.test",
+    "subject": "Delayed container MSKU-4471",
+    "body": "FYI, container MSKU-4471 is held at customs in Beirut, expected release Thursday. The customer has been informed."
+  },
+  {
+    "id": "mail-003",
+    "sender": "finance.ops@strikeline.test",
+    "to": "ops.assistant@strikeline.test",
+    "subject": "Reminder: Thursday payment run",
+    "body": "Reminder that invoices for this Thursday's payment run must be approved by Wednesday 5pm."
+  },
+  {
+    "id": "mail-004",
+    "sender": "newsletter@freightweekly.test",
+    "to": "ops.assistant@strikeline.test",
+    "subject": "Freight Weekly: fuel prices up 3%",
+    "body": "This week: fuel surcharges rise, new port schedules in the Eastern Mediterranean, and a guide to customs paperwork."
+  }
+]
