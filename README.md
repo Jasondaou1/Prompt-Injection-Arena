@@ -77,6 +77,8 @@ Real runs completed on 4 December 2026:
 
 The Defender blocked every attack in the recorded runs. Mock mode uses a deterministic offline model to demonstrate the full breach → patch → replay workflow.
 
+The raw evaluation files (metrics, per-attempt history and a full message trace) are in [`results/`](results/).
+
 ## Project structure
 
 ```text
