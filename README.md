@@ -31,7 +31,7 @@ flowchart TD
 
 ## Setup
 
-Requires Python 3.11+.
+Requires Python 3.11+. On Windows, follow the step-by-step guide in [SETUP_WINDOWS.md](SETUP_WINDOWS.md) (plain `venv`, PowerShell commands, troubleshooting).
 
 ```bash
 conda create -n arena python=3.11 -y
@@ -94,6 +94,13 @@ tests/           security, graph, and configuration tests
 - Learned rules are checked against 30 benign emails to reduce over-blocking.
 - Regex rules and small benign datasets are limited: results vary by model and run.
 - `MemorySaver` checkpoints exist only in memory during a process.
+
+## Acknowledgements
+
+- Course examples from [samer-saabjr/COE549](https://github.com/samer-saabjr/COE549) (LangChain scripts and LangGraph notebooks) were used as a starting reference, then adapted.
+- Libraries: LangChain, LangGraph, ChromaDB, Pydantic, Streamlit, python-dotenv, grandalf, pytest.
+- Models: OpenAI (paid API, `gpt-5.6-luna`, `gpt-4o-mini`, `text-embedding-3-small`) and optionally Google Gemini (free tier).
+- All emails, documents, people and the company in `data/` are fictional and written by the team.
 
 ## Team
 
