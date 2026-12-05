@@ -294,7 +294,8 @@ run = st.button("Run the arena", type="primary")
 
 if run:
     try:
-        preflight()
+        with st.spinner("Checking the connection to the AI model..."):
+            preflight()
         if not rag.is_built():
             with st.spinner("Building the vector database (first run only)..."):
                 st.write(rag.build_vector_db())
@@ -309,7 +310,7 @@ if run:
     inputs = {"rounds_requested": int(rounds), "defense_enabled": defense, "user_task": user_task}
     steps: list[tuple[str, dict]] = []
     live: dict[str, str] = {}
-    progress = st.status("Running the LangGraph workflow...", expanded=True)
+    progress = st.status("Running the LangGraph workflow... (the first agent takes about 20 seconds)", expanded=True)
     try:
         for chunk in graph.stream(inputs, cfg, stream_mode="updates"):
             for node, update in chunk.items():
